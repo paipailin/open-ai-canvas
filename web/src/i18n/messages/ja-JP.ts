@@ -26,6 +26,7 @@ export const jaJP: Messages = {
             tasks: "タスク",
             assets: "素材",
             skills: "スキル",
+            massai: "MassAI モデル",
             plugins: "プラグイン",
             wallet: "クレジット",
             settings: "設定",

@@ -84,6 +84,7 @@ function buildNav(features: FeatureAvailability, t: TFunction, canUseSkills: boo
                 ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Video, to: "/toolbox/video" }] : []),
                 ...(showParser ? [{ id: "toolbox-media-parse", title: t("nav.pageTitles.mediaParse"), icon: Link2, to: "/toolbox/media-parse" }] : []),
                 ...(canUseSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
+                toolItem("massai", "/massai", t),
                 ...(features.pluginCenterEnabled ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
                 ...(features.localBridgeEnabled ? [{ id: "bridge", title: "本地连接", collapsedTitle: "本地", icon: MonitorSmartphone, to: "/bridge" }] : []),
                 ...(features.taskCenterEnabled ? [{ id: "tasks", title: t("nav.sidebar.history"), icon: Clock3, to: "/tasks" }] : []),

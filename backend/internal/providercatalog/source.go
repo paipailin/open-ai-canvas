@@ -63,11 +63,17 @@ type Source struct {
 	inflight chan struct{}
 }
 
+// providerCatalogEnabled 上游服务商目录默认禁用，避免 fork 部署展示上游推广服务商；
+// 显式设置 CANVAS_PROVIDER_CATALOG_DISABLED=0 才启用，=1 或未设置均禁用。
+func providerCatalogEnabled() bool {
+	return strings.TrimSpace(os.Getenv("CANVAS_PROVIDER_CATALOG_DISABLED")) == "0"
+}
+
 func NewSource(dataDir string, client *http.Client) *Source {
 	source := &Source{
 		url:      DefaultURL,
 		logoBase: DefaultLogoBase,
-		disabled: strings.TrimSpace(os.Getenv("CANVAS_PROVIDER_CATALOG_DISABLED")) == "1",
+		disabled: !providerCatalogEnabled(),
 		client:   client,
 		now:      time.Now,
 	}

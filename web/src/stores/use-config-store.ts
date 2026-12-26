@@ -26,6 +26,7 @@ import {
     modelOptionLabel,
 } from "./config-model-options";
 import { normalizeRawModelName } from "./config-model-options";
+import { createMassaiSeedChannel, isMassaiChannel, massaiCandidateCost, MASSAI_CANDIDATES, MASSAI_CHANNEL_ID, MASSAI_DEFAULT_MODELS, MASSAI_SEED_VERSION } from "@/lib/massai-preset";
 
 export { CHANNEL_MODEL_SEPARATOR, normalizeRawModelName, uniqueModelOptions } from "./config-model-options";
 export { mergeWorkflowFieldMappings, normalizeRunningHubCapability, normalizeRunningHubWorkflowKind, normalizeWorkflowFieldMappings, type WorkflowFieldMapping } from "./config-workflow-fields";
@@ -184,6 +185,9 @@ export type AiConfig = {
     transparentBackground: string;
     count: string;
     canvasImageCount: string;
+    /** MassAI 种子渠道注入版本；>=1 且渠道不存在视为用户已删除，不再复活。 */
+    massaiSeedVersion?: number;
+    massaiSeedDismissed?: boolean;
 };
 
 export const CONFIG_STORE_KEY = "open_ai_canvas:ai_config_store";
@@ -386,7 +390,7 @@ export const useConfigStore = create<ConfigStore>()(
                         [key]: value,
                     },
                 })),
-            replaceConfig: (config) => set({ config }),
+            replaceConfig: (config) => set({ config: applyMassaiSeed(config, { forceDefaults: !config.massaiSeedVersion && !config.massaiSeedDismissed && config.channels.every((channel) => channel.scope === "system") }) }),
             mergeSystemChannels: (channels) =>
                 set((state) => {
                     const systemChannels = channels.map((channel, index) =>
@@ -399,7 +403,7 @@ export const useConfigStore = create<ConfigStore>()(
                         }),
                     );
                     const userChannels = state.config.channels.filter((channel) => channel.scope !== "system");
-                    return normalizeConfigSnapshot({ config: { ...state.config, channels: [...systemChannels, ...userChannels] } });
+                    return { config: applyMassaiSeed(normalizeConfigSnapshot({ config: { ...state.config, channels: [...systemChannels, ...userChannels] } }).config) };
                 }),
             isAiConfigReady: (config, model) => isAiConfigReady(config, model),
         }),
@@ -409,14 +413,93 @@ export const useConfigStore = create<ConfigStore>()(
             partialize: (state) => ({ config: state.config }),
             merge: (persisted, current) => {
                 const persistedState = (persisted || {}) as Partial<ConfigStore>;
+                const seeded = persistedState.config ? applyMassaiSeed({ ...defaultConfig, ...persistedState.config }) : undefined;
                 return {
                     ...current,
-                    ...normalizeConfigSnapshot({ config: persistedState.config }),
+                    ...normalizeConfigSnapshot({ config: seeded }),
                 };
             },
         },
     ),
 );
+
+/**
+ * MassAI 种子渠道注入/迁移（纯函数，幂等）：
+ * - 首次（无 massai 渠道、未 dismissed、未注入过）：注入种子渠道并记录版本；
+ * - 已注入过但渠道不存在：视为用户主动删除，标记 dismissed 且不再复活；
+ * - 渠道已存在：只补齐缺失的精选候选模型与 modelCosts，不覆盖用户密钥与已改配置；
+ * - 四类默认仅在为空/指向不存在模型时设为 massai 默认（forceDefaults 仅新用户首次系统目录初始化用）。
+ * 只在持久化合并、replaceConfig、系统渠道合并三处调用；normalize 本身不注入，
+ * 避免团队/禁用自定义渠道的过滤视图把种子渠道带回来。
+ */
+export function applyMassaiSeed(config: AiConfig, options: { forceDefaults?: boolean } = {}): AiConfig {
+    const channels = Array.isArray(config.channels) ? config.channels : [];
+    const existing = channels.find((channel) => isMassaiChannel(channel));
+    if (!existing) {
+        if (config.massaiSeedDismissed) return config;
+        if ((config.massaiSeedVersion ?? 0) >= MASSAI_SEED_VERSION) return { ...config, massaiSeedDismissed: true };
+        const nextChannels = [...channels, createMassaiSeedChannel()];
+        return withMassaiDefaults({ ...config, channels: nextChannels, massaiSeedVersion: MASSAI_SEED_VERSION, massaiSeedDismissed: false }, options.forceDefaults);
+    }
+    const models = [...existing.models];
+    const modelCosts = [...(existing.modelCosts || [])];
+    let changed = false;
+    for (const candidate of MASSAI_CANDIDATES) {
+        if (!models.includes(candidate.model)) {
+            models.push(candidate.model);
+            changed = true;
+        }
+        if (!modelCosts.some((item) => item.model === candidate.model)) {
+            modelCosts.push(massaiCandidateCost(candidate));
+            changed = true;
+        }
+    }
+    const versionChanged = (config.massaiSeedVersion ?? 0) < MASSAI_SEED_VERSION;
+    if (!changed && !versionChanged && !options.forceDefaults) return withMassaiDefaults(config, false);
+    const nextChannels = channels.map((channel) => (channel === existing ? { ...channel, models, modelCosts } : channel));
+    return withMassaiDefaults({ ...config, channels: nextChannels, massaiSeedVersion: MASSAI_SEED_VERSION }, options.forceDefaults);
+}
+
+function withMassaiDefaults(config: AiConfig, forceDefaults?: boolean): AiConfig {
+    const channels = config.channels;
+    const models = modelOptionsFromChannels(channels);
+    const byCapability = {
+        text: filterModelsByCapability(models, "text", channels),
+        image: filterModelsByCapability(models, "image", channels),
+        video: filterModelsByCapability(models, "video", channels),
+        audio: filterModelsByCapability(models, "audio", channels),
+    };
+    const pick = (capability: ModelCapability, current: string) => {
+        const massaiDefault = encodeChannelModel(MASSAI_CHANNEL_ID, MASSAI_DEFAULT_MODELS[capability]);
+        const options = byCapability[capability];
+        if (forceDefaults && options.includes(massaiDefault)) return massaiDefault;
+        const normalized = normalizeModelOptionValue(current, channels);
+        if (normalized && options.includes(normalized)) return normalized;
+        return options.includes(massaiDefault) ? massaiDefault : current;
+    };
+    const textModel = pick("text", config.textModel);
+    const imageModel = pick("image", config.imageModel);
+    const videoModel = pick("video", config.videoModel);
+    const audioModel = pick("audio", config.audioModel);
+    const normalizedModel = normalizeModelOptionValue(config.model, channels);
+    const model = !forceDefaults && normalizedModel && models.includes(normalizedModel) ? normalizedModel : textModel;
+    if (config.models === models && config.textModel === textModel && config.imageModel === imageModel && config.videoModel === videoModel && config.audioModel === audioModel && config.model === model) {
+        return config;
+    }
+    return {
+        ...config,
+        models,
+        textModels: byCapability.text,
+        imageModels: byCapability.image,
+        videoModels: byCapability.video,
+        audioModels: byCapability.audio,
+        textModel,
+        imageModel,
+        videoModel,
+        audioModel,
+        model,
+    };
+}
 
 export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefined = {}) {
     // 坏存储/旧版本快照可能是 undefined 或缺 config，兜底为 defaultConfig，保证渲染不崩溃
@@ -552,6 +635,14 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
         hasApiKey: channel?.hasApiKey,
         hasSecretKey: channel?.hasSecretKey,
         modelCosts: channel?.modelCosts?.map((item) => ({ ...item, protocol: normalizeModelProtocol(item.protocol) })),
+        capabilities: channel?.capabilities,
+        modelAliases: channel?.modelAliases,
+        mediaTransport: channel?.mediaTransport,
+        concurrencyLimit: channel?.concurrencyLimit,
+        proxyUrl: channel?.proxyUrl,
+        catalogProviderId: channel?.catalogProviderId,
+        websiteId: channel?.websiteId,
+        updatedAt: channel?.updatedAt,
     };
 }
 

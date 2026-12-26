@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { UserOSSSettingsForm } from "@/components/layout/user-oss-settings-form";
 import { secretKeyProtocolIds, useUserProtocolCatalog } from "@/hooks/use-user-protocol-catalog";
 import { refreshSystemChannels } from "@/lib/user-session";
+import { isMassaiChannel, MASSAI_KEY_MISSING_MESSAGE } from "@/lib/massai-preset";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { ChannelSettingsPane, channelValidationError, focusInvalidChannelField, isChannelReady } from "./channel-settings-pane";
@@ -146,7 +147,8 @@ export default function SettingsPage() {
     };
 
     const finishConfig = () => {
-        const invalidChannel = customChannelsEnabled ? userChannels.find((channel) => channelValidationError(channel, secretKeyProtocols)) : undefined;
+        // MassAI 种子渠道未填密钥是预期状态，不阻断保存；生成时再引导填密钥。
+        const invalidChannel = customChannelsEnabled ? userChannels.find((channel) => !(isMassaiChannel(channel) && !channel.apiKey.trim()) && channelValidationError(channel, secretKeyProtocols)) : undefined;
         if (invalidChannel) {
             selectSection("channels");
             message.warning(t("account.settings.channelError", { name: invalidChannel.name || t("account.settings.channels.unnamed"), error: channelValidationError(invalidChannel, secretKeyProtocols) }));
@@ -156,7 +158,8 @@ export default function SettingsPage() {
         const workflowReady = Boolean(runningHubPluginEnabled && config.runningHub.enabled && config.runningHub.workflowId.trim() && config.runningHub.baseUrl.trim() && config.runningHub.apiKey.trim());
         if (!effectiveConfig.channels.some((channel) => isChannelReady(channel, secretKeyProtocols)) && !workflowReady) {
             selectSection(customChannelsEnabled ? "channels" : "models");
-            message.error(customChannelsEnabled ? (shouldPromptContinue ? t("account.settings.needChannel") : t("account.settings.noChannel")) : t("account.settings.noSystemModel"));
+            const massaiKeyMissing = customChannelsEnabled && userChannels.some((channel) => isMassaiChannel(channel) && !channel.apiKey.trim());
+            message.error(massaiKeyMissing ? MASSAI_KEY_MISSING_MESSAGE : customChannelsEnabled ? (shouldPromptContinue ? t("account.settings.needChannel") : t("account.settings.noChannel")) : t("account.settings.noSystemModel"));
             return;
         }
         message.success(t("account.settings.saved"));

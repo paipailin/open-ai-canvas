@@ -18,6 +18,9 @@ import (
 const asyncAudioPollInterval = 2500 * time.Millisecond
 
 func runAudioTask(ctx context.Context, input canvasGenerationInput) (map[string]interface{}, error) {
+	// 与视频路径一致：先确保官方协议插件（如 massai-audio）适配器已注入，
+	// 避免 registry 未注入时回退 OpenAI 语音手写路径误发请求。
+	ctx = ensureOfficialProtocolAdapter(ctx, input.Config.InterfaceType)
 	if _, ok := declarativeProtocolAdapterForContext(ctx, input.Config.InterfaceType); ok {
 		return runDeclarativeProtocolTask(ctx, input)
 	}

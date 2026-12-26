@@ -79,6 +79,7 @@ const MediaParsePage = workspaceRoutePages.mediaParse;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const NotFound = preloadableLazy(() => import("@/pages/not-found"));
 const SkillsPage = workspaceRoutePages.skills;
+const MassaiPage = workspaceRoutePages.massai;
 const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
 const PluginsPage = workspaceRoutePages.plugins;
 const EagleLibraryPage = workspaceRoutePages.eagleLibrary;
@@ -222,6 +223,7 @@ const routes: RouteObject[] = [
                 ],
             },
             { path: "/skills", element: <RequireAuth>{deferred(<SkillsPage />)}</RequireAuth> },
+            { path: "/massai", element: <RequireAuth>{deferred(<MassaiPage />)}</RequireAuth> },
             { path: "/skills/:skillId/edit", element: <RequireSkillAdmin>{deferred(<SkillWorkbenchPage />)}</RequireSkillAdmin> },
             {
                 path: "/plugins",

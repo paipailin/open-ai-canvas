@@ -1,4 +1,5 @@
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { isMassAIVideoProtocol } from "@/lib/model-protocols";
 import { assertMediaSettings, resolvedMediaConfig } from "@/lib/media-settings";
 import { uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
@@ -11,6 +12,7 @@ import { videoResponseTools } from "./video-response";
 import type { VideoProviderDeps } from "./video-provider-deps";
 import { createAgnesVideoTask, isAgnesConfig, pollAgnesVideoTask } from "./video-provider-agnes";
 import { createGeminiVeoTask, pollGeminiVeoTask } from "./video-provider-gemini";
+import { createMassAIVideoTask, pollMassAIVideoTask } from "./video-provider-massai";
 import { createMiniMaxVideoTask, pollMiniMaxVideoTask } from "./video-provider-minimax";
 import { createVideoGenerationsTask, pollVideoGenerationsTask } from "./video-provider-newapi";
 import { createNovitaVideoTask, pollNovitaVideoTask } from "./video-provider-novita";
@@ -42,6 +44,9 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
     assertVideoConfig(requestConfig, requestConfig.model);
     assertVideoCapability(modelCapabilityConfigFor(config, selectedModel).video!, references, videoReferences, audioReferences, config.videoSeconds);
     const deps: VideoProviderDeps = { transport: createVideoTransport(requestConfig), response: videoResponseTools };
+    // MassAI 只按显式 protocol 分发，且必须排在 Seedance/Agnes/OpenAI 的模型名嗅探之前，
+    // 否则 seedance-2.6-*、grok-imagine-video-* 会被误路由到火山/xAI 协议。
+    if (isMassAIVideoProtocol(requestConfig.interfaceType)) return createMassAIVideoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (requestConfig.interfaceType === "newapi-channel-2") return createVideoGenerationsTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (requestConfig.interfaceType === "gemini-veo") return createGeminiVeoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (requestConfig.interfaceType === "novita-video") return createNovitaVideoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
@@ -56,6 +61,7 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
     const requestConfig = resolveModelRequestConfig(config, task.model);
     assertVideoConfig(requestConfig, requestConfig.model);
     const deps: VideoProviderDeps = { transport: createVideoTransport(requestConfig), response: videoResponseTools };
+    if (task.provider === "massai") return pollMassAIVideoTask(deps, task, options);
     if (task.provider === "video-generations") return pollVideoGenerationsTask(deps, task, options);
     if (task.provider === "gemini-veo") return pollGeminiVeoTask(deps, requestConfig, task, options);
     if (task.provider === "novita") return pollNovitaVideoTask(deps, requestConfig, task, options);

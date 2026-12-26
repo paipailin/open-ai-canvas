@@ -75,6 +75,10 @@ func OfficialDeclarativeVideoInterface(interfaceType string) (string, bool) {
 		return "火山方舟", true
 	case "wenew-h3-video":
 		return "WeNew H3", true
+	case "massai-video":
+		// 必须显式登记：seedance-2.6-* / grok-imagine-video-* 等模型名会被遗留手写路径嗅探误路由，
+		// 插件缺失时应直接报“插件未安装”，不能退回 Seedance/xAI 协议。
+		return "MassAI", true
 	case string(model.ChannelInterfaceVolcengineJiMengVideo):
 		return "即梦", true
 	case string(model.ChannelInterfaceNewAPIVideo):
@@ -117,6 +121,8 @@ func OfficialDeclarativeAudioInterface(interfaceType string) (string, bool) {
 		return "豆包流式语音", true
 	case string(model.ChannelInterfaceAsyncAudio):
 		return "异步音频", true
+	case "massai-audio":
+		return "MassAI", true
 	default:
 		return "", false
 	}

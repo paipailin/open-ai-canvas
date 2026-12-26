@@ -63,6 +63,8 @@ const (
 	ReasonInternal             ErrorReason = "internal"
 	ReasonBadGateway           ErrorReason = "bad_gateway"
 	ReasonUpstreamDNSFailed    ErrorReason = "upstream_dns_failed"
+	// MassAI 广场中转：无用户密钥且未配置演示密钥时返回，前端据此回落静态目录。
+	ReasonMassaiKeyMissing ErrorReason = "massai_key_missing"
 )
 
 func ReasonForStatus(status int) ErrorReason {

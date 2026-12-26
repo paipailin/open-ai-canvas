@@ -218,6 +218,22 @@ docker compose -f docker-compose.local.yml up -d --build
 
 更多本地开发说明（包括时间线字幕转写）见[本地开发文档](docs/content/docs/backend/local-development.mdx)。
 
+### MassAI 模型广场演示密钥
+
+内置的「MassAI 模型广场」在用户未填自己的密钥时，可用演示密钥实时查询模型目录与价格（价格不硬编码，运行时从 MassAI 接口获取）。演示密钥仅用于查目录/价格，不用于生成、不查余额。
+
+部署时在根目录 `.env` 中填一行（参考 `.env.example`），然后重启 backend 生效：
+
+```bash
+MASSAI_DEMO_PRICING_KEY=<零余额小号生成的 MassAI 密钥>
+```
+
+```bash
+docker compose -f <所用 compose 文件> up -d backend
+```
+
+更换密钥同样只改 `.env` 这一行并重启 backend，无需改代码。真实密钥只放部署机 `.env`（已被 Git 忽略），不要提交到仓库。留空则广场回落静态目录，价格位提示用户填入自己的密钥后显示；用户填入自己的密钥后，价格、余额与用量自动改用用户密钥查询。
+
 ## 架构概览
 
 ```text

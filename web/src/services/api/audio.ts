@@ -1,5 +1,7 @@
 import { audioMimeType, normalizeAudioFormatForConfig, normalizeAudioFormatValue, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig, normalizeAudioVoiceValue } from "@/lib/audio-generation";
+import { isMassAIAudioProtocol } from "@/lib/model-protocols";
 import { createChannelTransport } from "@/services/api/channel-transport";
+import { buildMassAIAudioParams, buildMassAIMediaRequest, parseMassAIMediaSnapshot, readMassAIError } from "@/services/api/massai-media";
 import { uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { buildApiUrl, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
@@ -17,6 +19,9 @@ export async function requestAudioGeneration(config: AiConfig, prompt: string, o
     const requestConfig = resolveModelRequestConfig(config, config.model || config.audioModel);
     const model = requestConfig.model.trim();
     assertAudioConfig(requestConfig, model);
+    if (isMassAIAudioProtocol(requestConfig.interfaceType)) {
+        return requestMassAIAudio(requestConfig, model, prompt, options);
+    }
     if (requestConfig.interfaceType === "minimax-speech") {
         return requestMiniMaxSpeech(requestConfig, model, prompt, options);
     }
@@ -45,6 +50,57 @@ export async function requestAudioGeneration(config: AiConfig, prompt: string, o
         throwIfAborted(error);
         throw new Error(readAxiosError(error, "音频生成失败"));
     }
+}
+
+/**
+ * MassAI 统一异步媒体 TTS：POST /v1/media/generate { model, prompt, params }，
+ * 再轮询 GET /v1/media/status?task_id= 直到 is_final，下载结果音频。
+ * 只按显式 protocol（massai-audio）分发，音色按模型厂商命名空间归一（豆包 speaker / MiniMax voice_id）。
+ */
+async function requestMassAIAudio(config: AiConfig, model: string, prompt: string, options?: RequestOptions): Promise<Blob> {
+    const format = normalizeAudioFormatForConfig(config, config.audioFormat);
+    const params = buildMassAIAudioParams({
+        voice: normalizeAudioVoiceForConfig(config, config.audioVoice),
+        format,
+        speed: Number(normalizeAudioSpeedValue(config.audioSpeed)),
+        instructions: config.audioInstructions,
+    });
+    try {
+        const created = await audioTransport(config).postJson<unknown>(aiApiUrl(config, "/media/generate"), buildMassAIMediaRequest(model, prompt, params), options);
+        let snapshot = parseMassAIMediaSnapshot(created);
+        if (snapshot.state === "failed") throw new Error(readMassAIError(new Error(snapshot.errorMessage), "MassAI 语音合成失败"));
+        if (snapshot.isFinal && snapshot.resultUrl) return downloadMassAIAudio(config, snapshot.resultUrl, format, options);
+        if (!snapshot.taskId) throw new Error("MassAI 语音接口没有返回任务 ID");
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+            await waitForAudioPoll(options?.signal);
+            const raw = await audioTransport(config).get<unknown>(aiApiUrl(config, `/media/status?task_id=${encodeURIComponent(snapshot.taskId)}`), options);
+            snapshot = parseMassAIMediaSnapshot(raw);
+            if (snapshot.state === "success" || (snapshot.isFinal && snapshot.resultUrl)) {
+                if (!snapshot.resultUrl) throw new Error("MassAI 语音任务已完成但没有返回音频地址");
+                return downloadMassAIAudio(config, snapshot.resultUrl, format, options);
+            }
+            if (snapshot.state === "failed" || snapshot.isFinal) {
+                throw new Error(readMassAIError(new Error(snapshot.errorMessage), "MassAI 语音合成失败"));
+            }
+        }
+        throw new Error(`MassAI 语音生成超时（任务 ${snapshot.taskId}）`);
+    } catch (error) {
+        throwIfAborted(error);
+        throw new Error(readMassAIError(error, "MassAI 语音合成失败"));
+    }
+}
+
+async function downloadMassAIAudio(config: AiConfig, resultUrl: string, format: string, options?: RequestOptions) {
+    let blob: Blob;
+    if (resultUrl.startsWith("data:audio/")) {
+        const response = await fetch(resultUrl, { signal: options?.signal });
+        if (!response.ok) throw new Error(`音频下载失败（HTTP ${response.status}）`);
+        blob = await response.blob();
+    } else {
+        blob = await audioTransport(config).getExternalBlob(resultUrl, undefined, options);
+    }
+    await assertAudioBlob(blob);
+    return blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: audioMimeType(format) });
 }
 
 async function requestMiniMaxSpeech(config: AiConfig, model: string, text: string, options?: RequestOptions): Promise<Blob> {

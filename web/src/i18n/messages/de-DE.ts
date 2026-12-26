@@ -26,6 +26,7 @@ export const deDE: Messages = {
             tasks: "Aufgaben",
             assets: "Assets",
             skills: "Skills",
+            massai: "MassAI Modelle",
             plugins: "Plugins",
             wallet: "Guthaben",
             settings: "Einstellungen",

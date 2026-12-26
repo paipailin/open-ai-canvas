@@ -72,14 +72,67 @@ export function protocolGroups(protocols: ModelProtocolDefinition[]) {
         options: protocols.filter((item) => item.capability === capability && item.enabled !== false).map((item) => ({ label: `${item.label} · ${item.create.replace(/^POST /, "")}`, value: item.value })),
     }));
 }
+/**
+ * MassAI 统一异步媒体协议（POST /v1/media/generate + GET /v1/media/status）。
+ * 协议定义只有一个 capability，因此视频与音频拆成两个协议 ID；
+ * 两者由同一个后端插件包 `massai-media` 提供（见 plugin-packages/massai-media）。
+ * `massai-media` 本身只是插件包名，前端分发时作为兼容别名接受，但模型配置应写拆分后的 ID。
+ */
+export const MASSAI_VIDEO_PROTOCOL = "massai-video";
+export const MASSAI_AUDIO_PROTOCOL = "massai-audio";
+export const MASSAI_MEDIA_PLUGIN_ID = "massai-media";
+export const MASSAI_API_BASE_URL = "https://api.vv666.ai";
+
+export function isMassAIVideoProtocol(protocol?: string) {
+    return protocol === MASSAI_VIDEO_PROTOCOL || protocol === MASSAI_MEDIA_PLUGIN_ID;
+}
+
+export function isMassAIAudioProtocol(protocol?: string) {
+    return protocol === MASSAI_AUDIO_PROTOCOL || protocol === MASSAI_MEDIA_PLUGIN_ID;
+}
+
+export function isMassAIMediaProtocol(protocol?: string) {
+    return isMassAIVideoProtocol(protocol) || isMassAIAudioProtocol(protocol);
+}
+
+/**
+ * 内置兜底定义：正常情况下协议目录来自后端插件（massai-media 包），
+ * 这里只保证插件目录尚未加载/未安装时，能力分类与标签仍能识别 MassAI 模型，
+ * 避免按模型名嗅探误路由（如 grok-imagine-video-*、seedance-*）。
+ */
+export const massaiProtocolDefinitions: ModelProtocolDefinition[] = [
+    {
+        value: MASSAI_VIDEO_PROTOCOL,
+        label: "MassAI 视频",
+        vendor: "MassAI",
+        capability: "video",
+        create: "POST /v1/media/generate",
+        poll: "GET /v1/media/status?task_id={task_id}",
+        contentType: "application/json",
+        media: "MassAI 统一异步媒体",
+        baseUrl: MASSAI_API_BASE_URL,
+    },
+    {
+        value: MASSAI_AUDIO_PROTOCOL,
+        label: "MassAI 语音",
+        vendor: "MassAI",
+        capability: "audio",
+        create: "POST /v1/media/generate",
+        poll: "GET /v1/media/status?task_id={task_id}",
+        contentType: "application/json",
+        media: "MassAI 统一异步媒体",
+        baseUrl: MASSAI_API_BASE_URL,
+    },
+];
+
 export function modelProtocolDefinition(value: string | undefined, definitions: ModelProtocolDefinition[] = []) {
     return definitions.find((item) => item.value === value);
 }
 export function modelProtocolLabel(value: string | undefined, definitions: ModelProtocolDefinition[] = []) {
-    return modelProtocolDefinition(value, definitions)?.label || (value ? value : "未安装协议");
+    return modelProtocolDefinition(value, definitions)?.label || massaiProtocolDefinitions.find((item) => item.value === value)?.label || (value ? value : "未安装协议");
 }
 export function modelProtocolCapability(value: string | undefined, definitions: ModelProtocolDefinition[] = []) {
-    return modelProtocolDefinition(value, definitions)?.capability;
+    return modelProtocolDefinition(value, definitions)?.capability || massaiProtocolDefinitions.find((item) => item.value === value)?.capability;
 }
 export function isVolcengineArkImageProtocol(protocol?: string) {
     return protocol === "volcengine-ark-image" || protocol === "volcengine-ark-agent-plan-image";

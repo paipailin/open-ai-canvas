@@ -29,6 +29,7 @@ import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryG
 import { capabilitySupportedModes, createWorkbenchTask, listWorkbenchTasks, listWorkbenchTools, resolveWorkbenchResourceURL, type WorkbenchKind, type WorkbenchPromptPreset, type WorkbenchReferenceSlot, type WorkbenchTool } from "@/services/api/workbench";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { massaiKeyMissingForModel, MASSAI_KEY_MISSING_MESSAGE } from "@/lib/massai-preset";
 import { useUserStore } from "@/stores/use-user-store";
 
 import {
@@ -944,7 +945,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const missing = missingWorkbenchInput(tool, references);
         if (missing) return `请上传“${missing.name || "必填素材"}”`;
         if (!selectedModel || !models.includes(selectedModel)) return `请选择可用的${kindLabel}模型`;
-        if (!isAiConfigReady(config, selectedModel)) return "当前模型配置不完整，请先完成模型设置";
+        if (!isAiConfigReady(config, selectedModel)) return massaiKeyMissingForModel(config.channels, selectedModel) ? MASSAI_KEY_MISSING_MESSAGE : "当前模型配置不完整，请先完成模型设置";
         if (references.some((reference) => reference.uploading || reference.error || !reference.resourceId)) return "请等待素材上传完成，或移除上传失败的素材";
         if (submittedPrompt.length > promptMaxChars) return "描述超过当前模型支持的长度";
         const logicalModelId = logicalModelIDForConfig({ ...composerConfig, model: selectedModel });

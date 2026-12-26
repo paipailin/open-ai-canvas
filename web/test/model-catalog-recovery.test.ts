@@ -3,6 +3,7 @@ import { applyUserSession, refreshSystemChannels, suspendUserSession } from "../
 import { setActiveUserScope } from "../src/lib/user-scope";
 import { http } from "../src/services/api/request";
 import type { ModelCatalogResponse } from "../src/services/api/logical-models";
+import { MASSAI_CHANNEL_ID } from "../src/lib/massai-preset";
 import { defaultConfig, useConfigStore } from "../src/stores/use-config-store";
 import { useModelCatalogStore } from "../src/stores/use-model-catalog-store";
 import { useUserStore } from "../src/stores/use-user-store";
@@ -48,7 +49,7 @@ test("目录请求失败保留已加载的配置，重试成功后才更新", as
     get.mockResolvedValueOnce(catalog("recovered"));
     await refreshSystemChannels();
     expect(useModelCatalogStore.getState().status).toBe("ready");
-    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["recovered"]);
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["recovered", MASSAI_CHANNEL_ID]);
 });
 
 test("并发重试共用一次读取，加载中不写入空列表", async () => {
@@ -76,7 +77,7 @@ test("后台保存后强制读取，保存前的迟到结果不能复活旧模�
     await afterSave;
     stale.resolve(catalog("disabled"));
     await beforeSave;
-    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["still-enabled"]);
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["still-enabled", MASSAI_CHANNEL_ID]);
     expect(useModelCatalogStore.getState().status).toBe("ready");
     expect(get).toHaveBeenCalledTimes(2);
 });
@@ -107,7 +108,8 @@ test("畸形目录不能清空已有模型，只有成功空目录才进入 read
     get.mockResolvedValueOnce({ source: "system", channels: [] });
     await refreshSystemChannels();
     expect(useModelCatalogStore.getState().status).toBe("ready");
-    expect(useConfigStore.getState().config.channels).toEqual([]);
+    // 系统目录为空时仍保留预置的 MassAI 用户渠道。
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual([MASSAI_CHANNEL_ID]);
 });
 
 test("账号切换后迟到响应不会混入模型或结束新账号的加载", async () => {
@@ -126,7 +128,7 @@ test("账号切换后迟到响应不会混入模型或结束新账号的加载",
     expect(refreshSystemChannels()).toBe(newRequest);
     current.resolve(catalog("account-b"));
     await newRequest;
-    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["account-b"]);
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["account-b", MASSAI_CHANNEL_ID]);
 });
 
 test("首次会话缺少配置时，后台失败后仍可重试初始化模型目录", async () => {
@@ -136,7 +138,7 @@ test("首次会话缺少配置时，后台失败后仍可重试初始化模型�
     get.mockResolvedValueOnce(catalog("initial-retry"));
     await refreshSystemChannels();
     expect(useModelCatalogStore.getState().status).toBe("ready");
-    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["initial-retry"]);
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["initial-retry", MASSAI_CHANNEL_ID]);
 });
 
 test("首次目录仍在加载时修改设置，结果到达不覆盖用户编辑", async () => {
@@ -149,6 +151,6 @@ test("首次目录仍在加载时修改设置，结果到达不覆盖用户编�
     pending.resolve(catalog("initial-after-edit"));
     await response;
     expect(useConfigStore.getState().config.temperature).toBe(0.37);
-    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["initial-after-edit"]);
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["initial-after-edit", MASSAI_CHANNEL_ID]);
     expect(get).toHaveBeenCalledTimes(1);
 });

@@ -1,0 +1,1164 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "massai-media",
+  "name": "MassAI 统一异步媒体",
+  "version": "1.0.0",
+  "author": "MassAI / 影策",
+  "description": "MassAI 统一异步媒体协议：视频（massai-video）与语音（massai-audio）共用 POST /v1/media/generate + GET /v1/media/status。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "massai-video",
+        "label": "MassAI 视频",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.vv666.ai",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "videoReferences": {
+          "layout": "image-urls",
+          "token": "参考图{n}"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "MassAI 视频模型 ID，如 seedance-2.6-flash-anci、minimax-h3、kling-v4.5-preview、grok-imagine-video-1.5-preview。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "视频提示词。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "params.image_urls/first_frame_url/last_frame_url/reference_image_urls",
+            "description": "显式 role 图片输入：首帧、尾帧或参考图，传公网 URL。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": false,
+            "mapping": "params.video_urls/reference_video_urls",
+            "description": "参考视频，传公网 URL。"
+          },
+          {
+            "name": "audios",
+            "type": "media[]",
+            "required": false,
+            "mapping": "params.audio_urls/reference_audio_urls",
+            "description": "参考音频，传公网 URL。"
+          },
+          {
+            "name": "duration",
+            "type": "integer",
+            "required": false,
+            "mapping": "params.duration/seconds",
+            "description": "时长秒数。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "params.aspect_ratio/ratio",
+            "description": "画幅比例，如 16:9、9:16。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "params.resolution",
+            "description": "分辨率档位，如 480p、720p、1080p、2K。"
+          },
+          {
+            "name": "generateAudio",
+            "type": "boolean",
+            "required": false,
+            "mapping": "params.generate_audio",
+            "description": "是否生成音频。"
+          },
+          {
+            "name": "watermark",
+            "type": "boolean",
+            "required": false,
+            "mapping": "params.watermark",
+            "description": "水印开关。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "provider-specific fields",
+            "description": "插件命名空间内的厂商扩展字段。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/media/generate",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "params": {
+              "duration": {
+                "$omitEmpty": {
+                  "$if": {
+                    "condition": {
+                      "$gt": [
+                        {
+                          "$ref": "request.duration"
+                        },
+                        0
+                      ]
+                    },
+                    "then": {
+                      "$ref": "request.duration"
+                    },
+                    "else": null
+                  }
+                }
+              },
+              "seconds": {
+                "$omitEmpty": {
+                  "$if": {
+                    "condition": {
+                      "$gt": [
+                        {
+                          "$ref": "request.duration"
+                        },
+                        0
+                      ]
+                    },
+                    "then": {
+                      "$ref": "request.duration"
+                    },
+                    "else": null
+                  }
+                }
+              },
+              "aspect_ratio": {
+                "$omitEmpty": {
+                  "$ref": "request.aspectRatio"
+                }
+              },
+              "ratio": {
+                "$omitEmpty": {
+                  "$ref": "request.aspectRatio"
+                }
+              },
+              "resolution": {
+                "$omitEmpty": {
+                  "$ref": "request.resolution"
+                }
+              },
+              "generate_audio": {
+                "$ref": "request.generateAudio"
+              },
+              "watermark": {
+                "$ref": "request.watermark"
+              },
+              "image_urls": {
+                "$omitEmpty": {
+                  "$map": {
+                    "from": {
+                      "$sortByOrder": {
+                        "$ref": "request.images"
+                      }
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              },
+              "reference_image_urls": {
+                "$omitEmpty": {
+                  "$map": {
+                    "from": {
+                      "$filter": {
+                        "from": {
+                          "$sortByOrder": {
+                            "$ref": "request.images"
+                          }
+                        },
+                        "as": "media",
+                        "where": {
+                          "$in": [
+                            {
+                              "$ref": "media.role"
+                            },
+                            [
+                              "reference_image"
+                            ]
+                          ]
+                        }
+                      }
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              },
+              "first_frame_url": {
+                "$omitEmpty": {
+                  "$first": {
+                    "$map": {
+                      "from": {
+                        "$filter": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "where": {
+                            "$eq": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              "first_frame"
+                            ]
+                          }
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "$ref": "media.value"
+                      }
+                    }
+                  }
+                }
+              },
+              "last_frame_url": {
+                "$omitEmpty": {
+                  "$first": {
+                    "$map": {
+                      "from": {
+                        "$filter": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "where": {
+                            "$eq": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              "last_frame"
+                            ]
+                          }
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "$ref": "media.value"
+                      }
+                    }
+                  }
+                }
+              },
+              "video_urls": {
+                "$omitEmpty": {
+                  "$map": {
+                    "from": {
+                      "$sortByOrder": {
+                        "$ref": "request.videos"
+                      }
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              },
+              "reference_video_urls": {
+                "$omitEmpty": {
+                  "$map": {
+                    "from": {
+                      "$sortByOrder": {
+                        "$ref": "request.videos"
+                      }
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              },
+              "audio_urls": {
+                "$omitEmpty": {
+                  "$map": {
+                    "from": {
+                      "$sortByOrder": {
+                        "$ref": "request.audios"
+                      }
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              },
+              "reference_audio_urls": {
+                "$omitEmpty": {
+                  "$map": {
+                    "from": {
+                      "$sortByOrder": {
+                        "$ref": "request.audios"
+                      }
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/media/status",
+          "query": {
+            "task_id": {
+              "$ref": "taskId"
+            }
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.taskId"
+              },
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "response.data.task_id"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.state"
+              },
+              {
+                "$ref": "response.status"
+              },
+              {
+                "$ref": "response.data.state"
+              },
+              {
+                "$ref": "response.data.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error_message"
+              },
+              {
+                "$ref": "response.fail_reason"
+              },
+              {
+                "$ref": "response.data.error.message"
+              },
+              {
+                "$ref": "response.message"
+              },
+              {
+                "$ref": "response.msg"
+              }
+            ]
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.result_url"
+              },
+              {
+                "$ref": "response.video_url"
+              },
+              {
+                "$ref": "response.output_url"
+              },
+              {
+                "$ref": "response.url"
+              },
+              {
+                "$ref": "response.data.result_url"
+              },
+              {
+                "$ref": "response.data.video_url"
+              },
+              {
+                "$ref": "response.data.output_url"
+              },
+              {
+                "$ref": "response.data.url"
+              },
+              {
+                "$ref": "response.result.result_url"
+              },
+              {
+                "$ref": "response.result.video_url"
+              },
+              {
+                "$ref": "response.result.output_url"
+              },
+              {
+                "$ref": "response.result.url"
+              },
+              {
+                "$ref": "response.output.result_url"
+              },
+              {
+                "$ref": "response.output.video_url"
+              },
+              {
+                "$ref": "response.output.output_url"
+              },
+              {
+                "$ref": "response.output.url"
+              },
+              {
+                "$ref": "response.data.result.result_url"
+              },
+              {
+                "$ref": "response.data.result.video_url"
+              },
+              {
+                "$ref": "response.data.result.output_url"
+              },
+              {
+                "$ref": "response.data.result.url"
+              },
+              {
+                "$ref": "response.data.output.result_url"
+              },
+              {
+                "$ref": "response.data.output.video_url"
+              },
+              {
+                "$ref": "response.data.output.output_url"
+              },
+              {
+                "$ref": "response.data.output.url"
+              },
+              {
+                "$ref": "response.output"
+              },
+              {
+                "$ref": "response.result"
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.results"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.outputs"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.data.results"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.data.outputs"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "resultEphemeral": true
+        }
+      },
+      {
+        "id": "massai-audio",
+        "label": "MassAI 语音",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.vv666.ai",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "MassAI 语音模型 ID，如 doubao-seed-tts-3.0、doubao-tts-2.0、speech-2.8。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "待合成文本。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "params.voice/speaker/voice_id/format/speed",
+            "description": "可通过 massai-audio.voice 指定音色（豆包 speaker 或 MiniMax voice_id，按模型厂商命名空间）、massai-audio.format 指定格式、massai-audio.speed 指定语速。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/media/generate",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "params": {
+              "voice": {
+                "$coalesce": [
+                  {
+                    "$if": {
+                      "condition": {
+                        "$ne": [
+                          {
+                            "$ref": "request.extra.audioVoice"
+                          },
+                          "alloy"
+                        ]
+                      },
+                      "then": {
+                        "$ref": "request.extra.audioVoice"
+                      },
+                      "else": null
+                    }
+                  },
+                  {
+                    "$ref": "request.providerOptions.massai-audio.voice"
+                  },
+                  {
+                    "$switch": {
+                      "cases": [
+                        {
+                          "when": {
+                            "$eq": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              "speech-2.8"
+                            ]
+                          },
+                          "then": "male-qn-qingse"
+                        }
+                      ],
+                      "default": "zh_female_shuangkuaisisi_moon_bigtts"
+                    }
+                  }
+                ]
+              },
+              "speaker": {
+                "$coalesce": [
+                  {
+                    "$if": {
+                      "condition": {
+                        "$ne": [
+                          {
+                            "$ref": "request.extra.audioVoice"
+                          },
+                          "alloy"
+                        ]
+                      },
+                      "then": {
+                        "$ref": "request.extra.audioVoice"
+                      },
+                      "else": null
+                    }
+                  },
+                  {
+                    "$ref": "request.providerOptions.massai-audio.voice"
+                  },
+                  {
+                    "$switch": {
+                      "cases": [
+                        {
+                          "when": {
+                            "$eq": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              "speech-2.8"
+                            ]
+                          },
+                          "then": "male-qn-qingse"
+                        }
+                      ],
+                      "default": "zh_female_shuangkuaisisi_moon_bigtts"
+                    }
+                  }
+                ]
+              },
+              "voice_id": {
+                "$coalesce": [
+                  {
+                    "$if": {
+                      "condition": {
+                        "$ne": [
+                          {
+                            "$ref": "request.extra.audioVoice"
+                          },
+                          "alloy"
+                        ]
+                      },
+                      "then": {
+                        "$ref": "request.extra.audioVoice"
+                      },
+                      "else": null
+                    }
+                  },
+                  {
+                    "$ref": "request.providerOptions.massai-audio.voice"
+                  },
+                  {
+                    "$switch": {
+                      "cases": [
+                        {
+                          "when": {
+                            "$eq": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              "speech-2.8"
+                            ]
+                          },
+                          "then": "male-qn-qingse"
+                        }
+                      ],
+                      "default": "zh_female_shuangkuaisisi_moon_bigtts"
+                    }
+                  }
+                ]
+              },
+              "format": {
+                "$coalesce": [
+                  {
+                    "$ref": "request.extra.audioFormat"
+                  },
+                  {
+                    "$ref": "request.providerOptions.massai-audio.format"
+                  },
+                  "mp3"
+                ]
+              },
+              "response_format": {
+                "$coalesce": [
+                  {
+                    "$ref": "request.extra.audioFormat"
+                  },
+                  {
+                    "$ref": "request.providerOptions.massai-audio.format"
+                  },
+                  "mp3"
+                ]
+              },
+              "speed": {
+                "$coalesce": [
+                  {
+                    "$if": {
+                      "condition": {
+                        "$ne": [
+                          {
+                            "$toFloat": {
+                              "$ref": "request.extra.audioSpeed"
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      "then": {
+                        "$toFloat": {
+                          "$ref": "request.extra.audioSpeed"
+                        }
+                      },
+                      "else": null
+                    }
+                  },
+                  {
+                    "$ref": "request.providerOptions.massai-audio.speed"
+                  },
+                  1
+                ]
+              },
+              "speech_rate": {
+                "$coalesce": [
+                  {
+                    "$if": {
+                      "condition": {
+                        "$ne": [
+                          {
+                            "$toFloat": {
+                              "$ref": "request.extra.audioSpeed"
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      "then": {
+                        "$toFloat": {
+                          "$ref": "request.extra.audioSpeed"
+                        }
+                      },
+                      "else": null
+                    }
+                  },
+                  {
+                    "$ref": "request.providerOptions.massai-audio.speed"
+                  },
+                  1
+                ]
+              },
+              "instructions": {
+                "$omitEmpty": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.extra.audioInstructions"
+                    },
+                    {
+                      "$ref": "request.providerOptions.massai-audio.instructions"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/media/status",
+          "query": {
+            "task_id": {
+              "$ref": "taskId"
+            }
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.taskId"
+              },
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "response.data.task_id"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.state"
+              },
+              {
+                "$ref": "response.status"
+              },
+              {
+                "$ref": "response.data.state"
+              },
+              {
+                "$ref": "response.data.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error_message"
+              },
+              {
+                "$ref": "response.fail_reason"
+              },
+              {
+                "$ref": "response.data.error.message"
+              },
+              {
+                "$ref": "response.message"
+              },
+              {
+                "$ref": "response.msg"
+              }
+            ]
+          },
+          "audios": {
+            "$coalesce": [
+              {
+                "$ref": "response.result_url"
+              },
+              {
+                "$ref": "response.audio_url"
+              },
+              {
+                "$ref": "response.output_url"
+              },
+              {
+                "$ref": "response.url"
+              },
+              {
+                "$ref": "response.data.result_url"
+              },
+              {
+                "$ref": "response.data.audio_url"
+              },
+              {
+                "$ref": "response.data.output_url"
+              },
+              {
+                "$ref": "response.data.url"
+              },
+              {
+                "$ref": "response.result.result_url"
+              },
+              {
+                "$ref": "response.result.audio_url"
+              },
+              {
+                "$ref": "response.result.output_url"
+              },
+              {
+                "$ref": "response.result.url"
+              },
+              {
+                "$ref": "response.output.result_url"
+              },
+              {
+                "$ref": "response.output.audio_url"
+              },
+              {
+                "$ref": "response.output.output_url"
+              },
+              {
+                "$ref": "response.output.url"
+              },
+              {
+                "$ref": "response.data.result.result_url"
+              },
+              {
+                "$ref": "response.data.result.audio_url"
+              },
+              {
+                "$ref": "response.data.result.output_url"
+              },
+              {
+                "$ref": "response.data.result.url"
+              },
+              {
+                "$ref": "response.data.output.result_url"
+              },
+              {
+                "$ref": "response.data.output.audio_url"
+              },
+              {
+                "$ref": "response.data.output.output_url"
+              },
+              {
+                "$ref": "response.data.output.url"
+              },
+              {
+                "$ref": "response.output"
+              },
+              {
+                "$ref": "response.result"
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.results"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.outputs"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.data.results"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$ref": "response.data.outputs"
+                  },
+                  "as": "item",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$ref": "item.url"
+                      },
+                      {
+                        "$ref": "item.result_url"
+                      },
+                      {
+                        "$ref": "item.video_url"
+                      },
+                      {
+                        "$ref": "item.audio_url"
+                      },
+                      {
+                        "$ref": "item.output_url"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# MassAI 统一异步媒体\n\n该插件通过 MassAI 统一异步媒体协议生成视频与语音：一个插件包提供两个协议 ID，`massai-video`（视频）与 `massai-audio`（语音/TTS），共用同一套创建与轮询接口。\n\n后端从生成的 `massai-media.yingce-plugin` 包加载，不依赖系统内置 `host:` 适配器。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# MassAI 统一异步媒体接口\n\n## 协议身份\n\n- 插件 ID：`massai-media`；Provider ID：`massai-video`（能力 `video`）、`massai-audio`（能力 `audio`）。\n- 默认 Base URL：`https://api.vv666.ai`（MassAI API 调用地址，与注册/广场站点地址不同）。\n- 鉴权：`Authorization: Bearer <API Key>`，配置字段 `apiKey` 必填，为用户在 MassAI 平台获取的密钥。\n- 创建：`POST /v1/media/generate`，body 固定 `{ model, prompt, params }`。\n- 查询：`GET /v1/media/status?task_id={task_id}`，`is_final=true` 表示结束，`state` 取值 `pending` / `running` / `success` / `failed`。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | MassAI API Key |\n\n## 视频（massai-video）统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 视频模型 ID，如 `seedance-2.6-flash-anci`（默认，按次）、`minimax-h3`、`seedance-2.6-flash-anmiao`、`kling-v4.5-preview`、`grok-imagine-video-1.5-preview`。 |\n| `prompt` | string | 是 | `prompt` | 视频提示词。 |\n| `images` | media[] | 否 | `params.image_urls` / `params.first_frame_url` / `params.last_frame_url` / `params.reference_image_urls` | 显式 role 图片输入，传公网 URL。 |\n| `videos` | media[] | 否 | `params.video_urls` / `params.reference_video_urls` | 参考视频，传公网 URL。 |\n| `audios` | media[] | 否 | `params.audio_urls` / `params.reference_audio_urls` | 参考音频，传公网 URL。 |\n| `duration` | integer | 否 | `params.duration` / `params.seconds` | 时长秒数。 |\n| `aspectRatio` | string | 否 | `params.aspect_ratio` / `params.ratio` | 画幅比例，如 `16:9`、`9:16`。 |\n| `resolution` | string | 否 | `params.resolution` | 分辨率档位，如 `480p`、`720p`、`1080p`、`2K`。 |\n| `generateAudio` | boolean | 否 | `params.generate_audio` | 是否生成音频。 |\n| `watermark` | boolean | 否 | `params.watermark` | 水印开关。 |\n| `providerOptions` | object | 否 | provider-specific fields | 插件命名空间内的厂商扩展字段。 |\n\n## 语音（massai-audio）统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 语音模型 ID，如 `doubao-seed-tts-3.0`（默认）、`doubao-tts-2.0`、`speech-2.8`。 |\n| `prompt` | string | 是 | `prompt` | 待合成文本。 |\n| `providerOptions` | object | 否 | `params.voice` / `params.speaker` / `params.voice_id` / `params.format` / `params.response_format` / `params.speed` / `params.speech_rate` / `params.instructions` | 音色按厂商分命名空间：豆包用 speaker 音色 ID，MiniMax `speech-2.8` 用 voice_id（含克隆音色）；三别名同值发送。未指定音色时豆包默认 `zh_female_shuangkuaisisi_moon_bigtts`，`speech-2.8` 默认 `male-qn-qingse`。格式默认 `mp3`，语速默认 1。 |\n\n## 响应\n\n创建响应返回 `task_id`（容错 `taskId` / `id` / `data.task_id` 等形态）。轮询响应以 `state`（容错 `status` / `data.state`）表达状态：`pending`、`running` 继续轮询，`success` 成功，`failed` 失败并取 `error.message` / `error_message` / `fail_reason` / `message` 作为错误信息。成功结果 URL 容错解析 `result_url` / `video_url` / `audio_url` / `output_url` / `url` 以及 `data` / `result` / `output` / `results` / `outputs` 嵌套形态，结果为临时 URL，由宿主立即下载持久化。\n\n`params` 的逐模型确切字段名待用真实密钥实测后收敛；当前发送语义等价的常用别名，由上游各模型适配器取自己认识的字段。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"massai-media\",\n  \"name\": \"MassAI 统一异步媒体\",\n  \"version\": \"1.0.0\",\n  \"author\": \"MassAI / 影策\",\n  \"description\": \"MassAI 统一异步媒体协议：视频（massai-video）与语音（massai-audio）共用 POST /v1/media/generate + GET /v1/media/status。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"massai-video\",\n        \"label\": \"MassAI 视频\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.vv666.ai\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"videoReferences\": {\n          \"layout\": \"image-urls\",\n          \"token\": \"参考图{n}\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"MassAI 视频模型 ID，如 seedance-2.6-flash-anci、minimax-h3、kling-v4.5-preview、grok-imagine-video-1.5-preview。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"params.image_urls/first_frame_url/last_frame_url/reference_image_urls\",\n            \"description\": \"显式 role 图片输入：首帧、尾帧或参考图，传公网 URL。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"params.video_urls/reference_video_urls\",\n            \"description\": \"参考视频，传公网 URL。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"params.audio_urls/reference_audio_urls\",\n            \"description\": \"参考音频，传公网 URL。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"params.duration/seconds\",\n            \"description\": \"时长秒数。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"params.aspect_ratio/ratio\",\n            \"description\": \"画幅比例，如 16:9、9:16。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"params.resolution\",\n            \"description\": \"分辨率档位，如 480p、720p、1080p、2K。\"\n          },\n          {\n            \"name\": \"generateAudio\",\n            \"type\": \"boolean\",\n            \"required\": false,\n            \"mapping\": \"params.generate_audio\",\n            \"description\": \"是否生成音频。\"\n          },\n          {\n            \"name\": \"watermark\",\n            \"type\": \"boolean\",\n            \"required\": false,\n            \"mapping\": \"params.watermark\",\n            \"description\": \"水印开关。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"插件命名空间内的厂商扩展字段。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/media/generate\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"params\": {\n              \"duration\": {\n                \"$omitEmpty\": {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$gt\": [\n                        {\n                          \"$ref\": \"request.duration\"\n                        },\n                        0\n                      ]\n                    },\n                    \"then\": {\n                      \"$ref\": \"request.duration\"\n                    },\n                    \"else\": null\n                  }\n                }\n              },\n              \"seconds\": {\n                \"$omitEmpty\": {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$gt\": [\n                        {\n                          \"$ref\": \"request.duration\"\n                        },\n                        0\n                      ]\n                    },\n                    \"then\": {\n                      \"$ref\": \"request.duration\"\n                    },\n                    \"else\": null\n                  }\n                }\n              },\n              \"aspect_ratio\": {\n                \"$omitEmpty\": {\n                  \"$ref\": \"request.aspectRatio\"\n                }\n              },\n              \"ratio\": {\n                \"$omitEmpty\": {\n                  \"$ref\": \"request.aspectRatio\"\n                }\n              },\n              \"resolution\": {\n                \"$omitEmpty\": {\n                  \"$ref\": \"request.resolution\"\n                }\n              },\n              \"generate_audio\": {\n                \"$ref\": \"request.generateAudio\"\n              },\n              \"watermark\": {\n                \"$ref\": \"request.watermark\"\n              },\n              \"image_urls\": {\n                \"$omitEmpty\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$sortByOrder\": {\n                        \"$ref\": \"request.images\"\n                      }\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              },\n              \"reference_image_urls\": {\n                \"$omitEmpty\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$filter\": {\n                        \"from\": {\n                          \"$sortByOrder\": {\n                            \"$ref\": \"request.images\"\n                          }\n                        },\n                        \"as\": \"media\",\n                        \"where\": {\n                          \"$in\": [\n                            {\n                              \"$ref\": \"media.role\"\n                            },\n                            [\n                              \"reference_image\"\n                            ]\n                          ]\n                        }\n                      }\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              },\n              \"first_frame_url\": {\n                \"$omitEmpty\": {\n                  \"$first\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$filter\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.images\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"where\": {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"media.role\"\n                              },\n                              \"first_frame\"\n                            ]\n                          }\n                        }\n                      },\n                      \"as\": \"media\",\n                      \"in\": {\n                        \"$ref\": \"media.value\"\n                      }\n                    }\n                  }\n                }\n              },\n              \"last_frame_url\": {\n                \"$omitEmpty\": {\n                  \"$first\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$filter\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.images\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"where\": {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"media.role\"\n                              },\n                              \"last_frame\"\n                            ]\n                          }\n                        }\n                      },\n                      \"as\": \"media\",\n                      \"in\": {\n                        \"$ref\": \"media.value\"\n                      }\n                    }\n                  }\n                }\n              },\n              \"video_urls\": {\n                \"$omitEmpty\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$sortByOrder\": {\n                        \"$ref\": \"request.videos\"\n                      }\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              },\n              \"reference_video_urls\": {\n                \"$omitEmpty\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$sortByOrder\": {\n                        \"$ref\": \"request.videos\"\n                      }\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              },\n              \"audio_urls\": {\n                \"$omitEmpty\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$sortByOrder\": {\n                        \"$ref\": \"request.audios\"\n                      }\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              },\n              \"reference_audio_urls\": {\n                \"$omitEmpty\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$sortByOrder\": {\n                        \"$ref\": \"request.audios\"\n                      }\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/media/status\",\n          \"query\": {\n            \"task_id\": {\n              \"$ref\": \"taskId\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.taskId\"\n              },\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"response.data.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.state\"\n              },\n              {\n                \"$ref\": \"response.status\"\n              },\n              {\n                \"$ref\": \"response.data.state\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.error_message\"\n              },\n              {\n                \"$ref\": \"response.fail_reason\"\n              },\n              {\n                \"$ref\": \"response.data.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              },\n              {\n                \"$ref\": \"response.msg\"\n              }\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.result_url\"\n              },\n              {\n                \"$ref\": \"response.video_url\"\n              },\n              {\n                \"$ref\": \"response.output_url\"\n              },\n              {\n                \"$ref\": \"response.url\"\n              },\n              {\n                \"$ref\": \"response.data.result_url\"\n              },\n              {\n                \"$ref\": \"response.data.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.output_url\"\n              },\n              {\n                \"$ref\": \"response.data.url\"\n              },\n              {\n                \"$ref\": \"response.result.result_url\"\n              },\n              {\n                \"$ref\": \"response.result.video_url\"\n              },\n              {\n                \"$ref\": \"response.result.output_url\"\n              },\n              {\n                \"$ref\": \"response.result.url\"\n              },\n              {\n                \"$ref\": \"response.output.result_url\"\n              },\n              {\n                \"$ref\": \"response.output.video_url\"\n              },\n              {\n                \"$ref\": \"response.output.output_url\"\n              },\n              {\n                \"$ref\": \"response.output.url\"\n              },\n              {\n                \"$ref\": \"response.data.result.result_url\"\n              },\n              {\n                \"$ref\": \"response.data.result.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.result.output_url\"\n              },\n              {\n                \"$ref\": \"response.data.result.url\"\n              },\n              {\n                \"$ref\": \"response.data.output.result_url\"\n              },\n              {\n                \"$ref\": \"response.data.output.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.output.output_url\"\n              },\n              {\n                \"$ref\": \"response.data.output.url\"\n              },\n              {\n                \"$ref\": \"response.output\"\n              },\n              {\n                \"$ref\": \"response.result\"\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.results\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.outputs\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.data.results\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.data.outputs\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              }\n            ]\n          },\n          \"resultEphemeral\": true\n        }\n      },\n      {\n        \"id\": \"massai-audio\",\n        \"label\": \"MassAI 语音\",\n        \"capabilities\": [\n          \"audio\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.vv666.ai\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"MassAI 语音模型 ID，如 doubao-seed-tts-3.0、doubao-tts-2.0、speech-2.8。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"待合成文本。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"params.voice/speaker/voice_id/format/speed\",\n            \"description\": \"可通过 massai-audio.voice 指定音色（豆包 speaker 或 MiniMax voice_id，按模型厂商命名空间）、massai-audio.format 指定格式、massai-audio.speed 指定语速。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/media/generate\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"params\": {\n              \"voice\": {\n                \"$coalesce\": [\n                  {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ne\": [\n                          {\n                            \"$ref\": \"request.extra.audioVoice\"\n                          },\n                          \"alloy\"\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.extra.audioVoice\"\n                      },\n                      \"else\": null\n                    }\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.massai-audio.voice\"\n                  },\n                  {\n                    \"$switch\": {\n                      \"cases\": [\n                        {\n                          \"when\": {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"request.model\"\n                              },\n                              \"speech-2.8\"\n                            ]\n                          },\n                          \"then\": \"male-qn-qingse\"\n                        }\n                      ],\n                      \"default\": \"zh_female_shuangkuaisisi_moon_bigtts\"\n                    }\n                  }\n                ]\n              },\n              \"speaker\": {\n                \"$coalesce\": [\n                  {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ne\": [\n                          {\n                            \"$ref\": \"request.extra.audioVoice\"\n                          },\n                          \"alloy\"\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.extra.audioVoice\"\n                      },\n                      \"else\": null\n                    }\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.massai-audio.voice\"\n                  },\n                  {\n                    \"$switch\": {\n                      \"cases\": [\n                        {\n                          \"when\": {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"request.model\"\n                              },\n                              \"speech-2.8\"\n                            ]\n                          },\n                          \"then\": \"male-qn-qingse\"\n                        }\n                      ],\n                      \"default\": \"zh_female_shuangkuaisisi_moon_bigtts\"\n                    }\n                  }\n                ]\n              },\n              \"voice_id\": {\n                \"$coalesce\": [\n                  {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ne\": [\n                          {\n                            \"$ref\": \"request.extra.audioVoice\"\n                          },\n                          \"alloy\"\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.extra.audioVoice\"\n                      },\n                      \"else\": null\n                    }\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.massai-audio.voice\"\n                  },\n                  {\n                    \"$switch\": {\n                      \"cases\": [\n                        {\n                          \"when\": {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"request.model\"\n                              },\n                              \"speech-2.8\"\n                            ]\n                          },\n                          \"then\": \"male-qn-qingse\"\n                        }\n                      ],\n                      \"default\": \"zh_female_shuangkuaisisi_moon_bigtts\"\n                    }\n                  }\n                ]\n              },\n              \"format\": {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"request.extra.audioFormat\"\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.massai-audio.format\"\n                  },\n                  \"mp3\"\n                ]\n              },\n              \"response_format\": {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"request.extra.audioFormat\"\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.massai-audio.format\"\n                  },\n                  \"mp3\"\n                ]\n              },\n              \"speed\": {\n                \"$coalesce\": [\n                  {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ne\": [\n                          {\n                            \"$toFloat\": {\n                              \"$ref\": \"request.extra.audioSpeed\"\n                            }\n                          },\n                          0\n                        ]\n                      },\n                      \"then\": {\n                        \"$toFloat\": {\n                          \"$ref\": \"request.extra.audioSpeed\"\n                        }\n                      },\n                      \"else\": null\n                    }\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.massai-audio.speed\"\n                  },\n                  1\n                ]\n              },\n              \"speech_rate\": {\n                \"$coalesce\": [\n                  {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ne\": [\n                          {\n                            \"$toFloat\": {\n                              \"$ref\": \"request.extra.audioSpeed\"\n                            }\n                          },\n                          0\n                        ]\n                      },\n                      \"then\": {\n                        \"$toFloat\": {\n                          \"$ref\": \"request.extra.audioSpeed\"\n                        }\n                      },\n                      \"else\": null\n                    }\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.massai-audio.speed\"\n                  },\n                  1\n                ]\n              },\n              \"instructions\": {\n                \"$omitEmpty\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.extra.audioInstructions\"\n                    },\n                    {\n                      \"$ref\": \"request.providerOptions.massai-audio.instructions\"\n                    }\n                  ]\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/media/status\",\n          \"query\": {\n            \"task_id\": {\n              \"$ref\": \"taskId\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.taskId\"\n              },\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"response.data.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.state\"\n              },\n              {\n                \"$ref\": \"response.status\"\n              },\n              {\n                \"$ref\": \"response.data.state\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.error_message\"\n              },\n              {\n                \"$ref\": \"response.fail_reason\"\n              },\n              {\n                \"$ref\": \"response.data.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              },\n              {\n                \"$ref\": \"response.msg\"\n              }\n            ]\n          },\n          \"audios\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.result_url\"\n              },\n              {\n                \"$ref\": \"response.audio_url\"\n              },\n              {\n                \"$ref\": \"response.output_url\"\n              },\n              {\n                \"$ref\": \"response.url\"\n              },\n              {\n                \"$ref\": \"response.data.result_url\"\n              },\n              {\n                \"$ref\": \"response.data.audio_url\"\n              },\n              {\n                \"$ref\": \"response.data.output_url\"\n              },\n              {\n                \"$ref\": \"response.data.url\"\n              },\n              {\n                \"$ref\": \"response.result.result_url\"\n              },\n              {\n                \"$ref\": \"response.result.audio_url\"\n              },\n              {\n                \"$ref\": \"response.result.output_url\"\n              },\n              {\n                \"$ref\": \"response.result.url\"\n              },\n              {\n                \"$ref\": \"response.output.result_url\"\n              },\n              {\n                \"$ref\": \"response.output.audio_url\"\n              },\n              {\n                \"$ref\": \"response.output.output_url\"\n              },\n              {\n                \"$ref\": \"response.output.url\"\n              },\n              {\n                \"$ref\": \"response.data.result.result_url\"\n              },\n              {\n                \"$ref\": \"response.data.result.audio_url\"\n              },\n              {\n                \"$ref\": \"response.data.result.output_url\"\n              },\n              {\n                \"$ref\": \"response.data.result.url\"\n              },\n              {\n                \"$ref\": \"response.data.output.result_url\"\n              },\n              {\n                \"$ref\": \"response.data.output.audio_url\"\n              },\n              {\n                \"$ref\": \"response.data.output.output_url\"\n              },\n              {\n                \"$ref\": \"response.data.output.url\"\n              },\n              {\n                \"$ref\": \"response.output\"\n              },\n              {\n                \"$ref\": \"response.result\"\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.results\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.outputs\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.data.results\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              },\n              {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.data.outputs\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"item.url\"\n                      },\n                      {\n                        \"$ref\": \"item.result_url\"\n                      },\n                      {\n                        \"$ref\": \"item.video_url\"\n                      },\n                      {\n                        \"$ref\": \"item.audio_url\"\n                      },\n                      {\n                        \"$ref\": \"item.output_url\"\n                      }\n                    ]\n                  }\n                }\n              }\n            ]\n          },\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}

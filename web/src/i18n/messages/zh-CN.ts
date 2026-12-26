@@ -27,6 +27,7 @@ export const zhCN = {
             tasks: "任务",
             assets: "素材",
             skills: "技能库",
+            massai: "MassAI 模型广场",
             plugins: "插件中心",
             wallet: "积分中心",
             settings: "设置",

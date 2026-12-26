@@ -25,6 +25,7 @@ export const enUS: Messages = {
             tasks: "Tasks",
             assets: "Assets",
             skills: "Skills",
+            massai: "MassAI Models",
             plugins: "Plugins",
             wallet: "Credits",
             settings: "Settings",

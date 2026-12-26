@@ -1,5 +1,6 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice } from "@/lib/doubao-audio-voices";
-import { resolveModelRequestConfig } from "@/stores/use-config-store";
+import { isMassAIAudioProtocol } from "@/lib/model-protocols";
+import { modelOptionName, resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
 export { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice };
@@ -41,6 +42,34 @@ export const qwenAudioVoiceOptions = [
 ];
 
 export const qwenDefaultAudioVoice = "longanhuan_v3.1";
+
+/**
+ * MassAI TTS 音色：按厂商分命名空间，不能混用。
+ * - 豆包（doubao-seed-tts-3.0 / doubao-tts-2.0）用 speaker 音色 ID，复用现有豆包音色目录
+ *   （来源：火山引擎《音色列表》豆包语音合成模型 1.0，见 doubao-audio-voices.ts）。
+ *   待实测：Seed TTS 3.0 宣称 69 个全新音色、2.0 音色集也与 1.0 不完全一致，
+ *   拿到 MassAI 侧确切音色清单后应按模型拆目录；在此之前不编造新音色 ID，
+ *   用户手填的 speaker 会原样透传。
+ * - MiniMax（speech-2.8，语音克隆）用 voice_id，复用现有 MiniMax 系统音色目录；
+ *   用户在 MassAI/MiniMax 侧克隆得到的 voice_id 手填后原样透传。
+ */
+export const massaiDoubaoDefaultAudioVoice = doubaoDefaultAudioVoice;
+export const massaiMiniMaxDefaultAudioVoice = "male-qn-qingse";
+
+export type MassAIAudioVoiceNamespace = "doubao" | "minimax";
+
+export function massaiAudioVoiceNamespace(model: string): MassAIAudioVoiceNamespace {
+    const name = modelOptionName(model || "").toLowerCase();
+    return name.includes("speech-") || name.includes("minimax") || name.includes("hailuo") ? "minimax" : "doubao";
+}
+
+export function massaiAudioVoiceOptionsForModel(model: string) {
+    return massaiAudioVoiceNamespace(model) === "minimax" ? miniMaxAudioVoiceOptions : doubaoAudioVoiceOptions;
+}
+
+export function massaiDefaultAudioVoiceForModel(model: string) {
+    return massaiAudioVoiceNamespace(model) === "minimax" ? massaiMiniMaxDefaultAudioVoice : massaiDoubaoDefaultAudioVoice;
+}
 
 export const doubaoAudioLanguageOptions = [
     { value: "", label: "自动识别" },
@@ -130,11 +159,30 @@ export function isEvoLinkQwenAudioConfig(config: AiConfig) {
     return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "evolink-qwen-audio-tts";
 }
 
+export function isMassAIAudioConfig(config: AiConfig) {
+    return isMassAIAudioProtocol(resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType);
+}
+
+function massaiAudioModelForConfig(config: AiConfig) {
+    return resolveModelRequestConfig(config, config.model || config.audioModel).model;
+}
+
 export function audioVoiceOptionsForConfig(config: AiConfig) {
-    return isEvoLinkSeedAudioConfig(config) ? [] : isEvoLinkQwenAudioConfig(config) ? qwenAudioVoiceOptions : isDoubaoAudioConfig(config) ? doubaoAudioVoiceOptions : isMiniMaxSpeechConfig(config) ? miniMaxAudioVoiceOptions : openAIAudioVoiceOptions;
+    return isEvoLinkSeedAudioConfig(config)
+        ? []
+        : isMassAIAudioConfig(config)
+          ? massaiAudioVoiceOptionsForModel(massaiAudioModelForConfig(config))
+          : isEvoLinkQwenAudioConfig(config)
+            ? qwenAudioVoiceOptions
+            : isDoubaoAudioConfig(config)
+              ? doubaoAudioVoiceOptions
+              : isMiniMaxSpeechConfig(config)
+                ? miniMaxAudioVoiceOptions
+                : openAIAudioVoiceOptions;
 }
 
 export function audioFormatOptionsForConfig(config: AiConfig) {
+    if (isMassAIAudioConfig(config)) return massaiAudioVoiceNamespace(massaiAudioModelForConfig(config)) === "minimax" ? miniMaxAudioFormatOptions : doubaoAudioFormatOptions;
     return isEvoLinkQwenAudioConfig(config) ? qwenAudioFormatOptions : isDoubaoAudioConfig(config) || isEvoLinkSeedAudioConfig(config) ? doubaoAudioFormatOptions : isMiniMaxSpeechConfig(config) ? miniMaxAudioFormatOptions : openAIAudioFormatOptions;
 }
 
@@ -142,6 +190,16 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     if (isEvoLinkSeedAudioConfig(config)) return "";
     const options = audioVoiceOptionsForConfig(config);
     const normalized = String(value || "").trim();
+    if (isMassAIAudioConfig(config)) {
+        const model = massaiAudioModelForConfig(config);
+        const fallback = massaiDefaultAudioVoiceForModel(model);
+        if (!normalized || normalized === "alloy") return fallback;
+        // 跨命名空间的已知音色（OpenAI / 另一厂商目录）不能发给当前模型，回落默认；
+        // 目录外的手填值视为克隆 voice_id / 自定义 speaker，原样透传。
+        const foreignOptions = massaiAudioVoiceNamespace(model) === "minimax" ? doubaoAudioVoiceOptions : miniMaxAudioVoiceOptions;
+        if (openAIAudioVoiceOptions.some((item) => item.value === normalized) || qwenAudioVoiceOptions.some((item) => item.value === normalized) || foreignOptions.some((item) => item.value === normalized)) return fallback;
+        return normalized;
+    }
     if (isDoubaoAudioConfig(config)) {
         if (!normalized || normalized === "alloy") return "";
         return normalized;

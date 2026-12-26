@@ -26,6 +26,7 @@ export const koKR: Messages = {
             tasks: "작업",
             assets: "소재",
             skills: "스킬",
+            massai: "MassAI 모델",
             plugins: "플러그인",
             wallet: "크레딧",
             settings: "설정",
